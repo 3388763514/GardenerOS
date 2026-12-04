@@ -7,8 +7,8 @@ use riscv::register::scause::Trap;
 use riscv::register::stvec::TrapMode;
 use riscv::register::{scause, stval, stvec};
 
-use crate::batch::run_next_app;
 use crate::syscall::syscall;
+use crate::task::exit_current_and_run_next;
 
 global_asm!(include_str!("trap.S"));
 
@@ -35,12 +35,12 @@ pub fn trap_handler(cx: &mut TrapContext) -> &mut TrapContext {
             // Store/AMO access fault / page fault（非法写内存）
             7 | 15 => {
                 println!("[kernel] PageFault in application, core dumped.");
-                run_next_app();
+                exit_current_and_run_next();
             }
             // Illegal instruction（如用户态执行 sret）
             2 => {
                 println!("[kernel] IllegalInstruction in application, core dumped.");
-                run_next_app();
+                exit_current_and_run_next();
             }
             _ => {
                 panic!("Unsupported trap exception code {}, stval = {:#x}!", code, stval);
