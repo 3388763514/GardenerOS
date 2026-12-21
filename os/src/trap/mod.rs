@@ -5,10 +5,11 @@ pub use context::TrapContext;
 use core::arch::global_asm;
 use riscv::register::scause::Trap;
 use riscv::register::stvec::TrapMode;
-use riscv::register::{scause, stval, stvec};
+use riscv::register::{scause, sie, stval, stvec};
 
 use crate::syscall::syscall;
-use crate::task::exit_current_and_run_next;
+use crate::task::{exit_current_and_run_next, suspend_current_and_run_next};
+use crate::timer::set_next_trigger;
 
 global_asm!(include_str!("trap.S"));
 
@@ -18,6 +19,12 @@ pub fn init() {
     }
     unsafe {
         stvec::write(__alltraps as *const () as usize, TrapMode::Direct);
+    }
+}
+
+pub fn enable_timer_interrupt() {
+    unsafe {
+        sie::set_stimer();
     }
 }
 
@@ -46,9 +53,16 @@ pub fn trap_handler(cx: &mut TrapContext) -> &mut TrapContext {
                 panic!("Unsupported trap exception code {}, stval = {:#x}!", code, stval);
             }
         },
-        Trap::Interrupt(code) => {
-            panic!("Unsupported trap interrupt code {}, stval = {:#x}!", code, stval);
-        }
+        Trap::Interrupt(code) => match code {
+            // Supervisor timer interrupt
+            5 => {
+                set_next_trigger();
+                suspend_current_and_run_next();
+            }
+            _ => {
+                panic!("Unsupported trap interrupt code {}, stval = {:#x}!", code, stval);
+            }
+        },
     }
     cx
 }
